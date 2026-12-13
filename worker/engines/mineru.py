@@ -11,6 +11,7 @@ MinerU's licence requires services built on it to say so publicly (attribution).
 
 import base64
 import io
+import re
 import os
 import time
 from pathlib import Path
@@ -55,9 +56,70 @@ def _render(block: dict) -> str:
     return content
 
 
-def _page_markdown(page: dict) -> str:
-    parts = [_render(b) for b in page["blocks"] if b["type"] not in SKIP_BLOCKS]
-    return "\n\n".join(p for p in parts if p)
+# Page footnotes start with their mark: ①-⑳, "1", "1.", "1)", "[1]" or "*".
+NOTE_MARK = re.compile(r"^\s*(?:\[(\d{1,3})\]|([\u2460-\u2473])|(\d{1,3})(?=[.)\s\u3001])[.)\u3001]?|(\*{1,3}))\s*")
+# The matching mark in the text, as MinerU writes it: $^{1}$, $^1$, ${}^{1}$, $^{①}$, or a bare ①.
+INLINE_REF = re.compile(r"\$\s*(?:\{\})?\^\s*\{?\s*(\d{1,3}|[\u2460-\u2473]|\*{1,3})\s*\}?\s*\$|(?<=\S)([\u2460-\u2473])")
+
+
+def _note_key(mark: str) -> str:
+    """①→1, "3"→3, "*"→*: the same footnote however it is written."""
+    if "\u2460" <= mark <= "\u2473":
+        return str(ord(mark) - 0x2460 + 1)
+    return mark
+
+
+def _page_markdown(page: dict, number: int) -> str:
+    """A page's text, its footnotes turned into Markdown footnotes: the mark in the text becomes
+    [^pN-k] and the note at the page's end [^pN-k]: …, so an AI knows which sentence each note
+    belongs to. Marks restart on every page, hence the page number in the label. A note whose mark
+    is not found in the text stays a plain paragraph at the end, as before."""
+    blocks = [b for b in page["blocks"] if b["type"] not in SKIP_BLOCKS]
+    notes = {}  # key -> (text without its mark, text as written), in page order
+    loose = []
+    for b in blocks:
+        if b["type"] != "page_footnote":
+            continue
+        text = (b.get("content") or "").strip()
+        m = NOTE_MARK.match(text)
+        mark = m and next(g for g in m.groups() if g)
+        if mark and _note_key(mark) not in notes:
+            notes[_note_key(mark)] = (text[m.end():].strip(), text)
+        elif text:
+            loose.append(text)
+    used = set()
+    stray = []  # marks in the text with no note of that number, in order
+
+    def link(m: re.Match) -> str:
+        key = _note_key(m.group(1) or m.group(2))
+        if key in notes:
+            used.add(key)
+            return f"[^p{number}-{key}]"
+        stray.append(m.group(0))
+        return f"\0{len(stray) - 1}\0"
+
+    body = []
+    for b in blocks:
+        if b["type"] == "page_footnote":
+            continue
+        part = _render(b)
+        if part and notes and b["type"] not in ("equation", "table", "code"):
+            part = INLINE_REF.sub(link, part)
+        if part:
+            body.append(part)
+    # OCR sometimes misreads a mark on one side (① in the text, ③ under it). When the leftovers
+    # pair up exactly, they belong together in order; otherwise each mark stays as written.
+    unused = [k for k in notes if k not in used]
+    pair = dict(enumerate(unused)) if len(stray) == len(unused) else {}
+    used.update(pair.values())
+
+    def unstray(m: re.Match) -> str:
+        i = int(m.group(1))
+        return f"[^p{number}-{pair[i]}]" if i in pair else stray[i]
+
+    body = [re.sub(r"\0(\d+)\0", unstray, part) for part in body]
+    tail = [f"[^p{number}-{k}]: {t}" if k in used else raw for k, (t, raw) in notes.items()]
+    return "\n\n".join(body + tail + loose)
 
 
 def _result(client: httpx.Client, resp: httpx.Response, wait: float) -> dict:
@@ -137,7 +199,7 @@ def convert(path: Path, kind: str, mode: str, pages: list[int] | None = None,
                         if attempt == 2 or str(exc) == "engine_offline":
                             raise
                 # Chunk page i is original page chunk[i]: markers keep the document's numbering.
-                done = [f"<!-- page {chunk[p['page_idx']]} -->\n\n{_page_markdown(p)}" for p in result]
+                done = [f"<!-- page {chunk[p['page_idx']]} -->\n\n{_page_markdown(p, chunk[p['page_idx']])}" for p in result]
                 parts += done
                 if on_progress:
                     on_progress(start + len(chunk), len(wanted), "\n\n".join(done))
