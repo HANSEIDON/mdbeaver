@@ -22,6 +22,22 @@ Turn PDF, Word, PowerPoint and Hangul (HWP, HWPX) files into Markdown that an AI
 
 </div>
 
+<details>
+<summary><b>한국어 요약</b></summary>
+<br>
+
+**mdbeaver**는 PDF, Word(DOCX), PowerPoint(PPTX), 한글(HWP, HWPX) 문서를 AI가 더 적은 토큰으로 읽을 수 있는 Markdown으로 바꿔 줍니다. 제목, 목록, 표, 수식 구조는 살리고 머리글, 쪽 번호 같은 불필요한 요소는 걷어냅니다. 테스트에서 페이지 이미지보다 토큰을 46% 적게 쓰면서 정답률 94%를 냈습니다. 텍스트 문서는 브라우저 안에서 변환되어 업로드되지 않고, 스캔본, 2단 레이아웃, 큰 표만 GPU(MinerU)로 처리합니다. 무료이며 가입이 필요 없습니다: [mdbeaver.com](https://mdbeaver.com)
+
+</details>
+
+<details>
+<summary><b>中文简介</b></summary>
+<br>
+
+**mdbeaver** 可将 PDF、Word（DOCX）、PowerPoint（PPTX）和韩文 Hangul（HWP、HWPX）文档转换为 AI 能以更少 token 读取的 Markdown。保留标题、列表、表格和公式结构，去除页眉、页码等无用内容。在测试中，相比页面图片减少 46% 的 token，同时保持 94% 的答题准确率。文本类文档在浏览器内本地转换、不上传；只有扫描页、双栏排版和大型表格才交给 GPU（MinerU）处理。免费，无需注册：[mdbeaver.com](https://mdbeaver.com)
+
+</details>
+
 ## Why
 
 Handing an AI a PDF usually means handing it page images or a messy text dump. Images cost a lot of tokens; plain text loses tables, headings and reading order. mdbeaver keeps the structure (headings, lists, tables, LaTeX formulas) and strips what an AI does not need (running headers, page numbers, decorative lines, invisible characters).
